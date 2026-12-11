@@ -109,6 +109,24 @@ export default function activate(orca: OrcaWorkerApi) {
     return nowMuted ? `Talkback muted for ${target.name}.` : `Talkback unmuted for ${target.name}.`
   })
 
+  orca.commands.register('talkback.replay', async () => {
+    try {
+      const response = await fetch(`${DAEMON_URL}/replay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      if (response.status === 404) return 'Replay needs orca-talkback 0.1.4 or newer: run uv tool upgrade orca-talkback.'
+      if (!response.ok) return `orca-talkback could not replay (HTTP ${response.status}).`
+      const result = (await response.json()) as { replayed?: boolean }
+      return result.replayed ? 'Replaying the last reply.' : 'Nothing to replay yet: the chat on screen has no finished reply.'
+    } catch (error) {
+      logFailure(`orca-talkback daemon unreachable: ${String(error)}`)
+      return 'orca-talkback is not running, so there is nothing to replay.'
+    }
+  })
+
   orca.commands.register('talkback.toggleEverywhere', async () => {
     await settingsLoaded
     offEverywhere = !offEverywhere

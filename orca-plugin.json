@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "talkback",
   "name": "Talkback",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Hear your coding agents talk back. Forwards workspace focus and agent status to the local orca-talkback daemon, which speaks a short summary of each finished reply.",
   "license": "Apache-2.0",
   "repository": "https://github.com/CallumJMac/orca-talkback-plugin",
@@ -62,6 +62,10 @@
       {
         "id": "talkback.toggleEverywhere",
         "title": "Talkback: Toggle everywhere"
+      },
+      {
+        "id": "talkback.replay",
+        "title": "Talkback: Replay the last reply"
       }
     ],
     "statusBarItems": [
@@ -71,6 +75,12 @@
         "tone": "success",
         "tooltip": "Click to mute the workspace on screen.",
         "command": "talkback.toggleHere"
+      },
+      {
+        "id": "talkback-replay",
+        "text": "🗣️",
+        "tooltip": "Replay the last reply from the chat on screen.",
+        "command": "talkback.replay"
       }
     ]
   }

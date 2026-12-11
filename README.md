@@ -33,6 +33,10 @@ The same switch picks how Claude Code writes, if you install orca-talkback's [vo
 
 Each Orca chat is its own workspace, so muting a chat mutes just that chat. "The workspace on screen" means the one picked in the sidebar or the chat you last sent a prompt to, the same rule the daemon uses. Muting something that is speaking stops it at once, and your choices are remembered across restarts.
 
+## Replay a reply
+
+Click **🗣️** in the status bar, or run **Talkback: Replay the last reply**, to hear the latest finished reply from the chat on screen again. It plays the same short spoken line. If that chat is still working, it tells you instead. Needs orca-talkback 0.1.4 or newer.
+
 ## What it can access
 
 | Capability | Why |
