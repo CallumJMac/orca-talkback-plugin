@@ -62,3 +62,23 @@ test('the manifest adds a speaking-person replay button and command', async () =
   assert.equal(button?.command, 'talkback.replay')
   assert.ok(manifest.contributes.commands.some((command: { id: string }) => command.id === 'talkback.replay'))
 })
+
+test('replay tells the daemon which workspace is on screen', async () => {
+  const bodies: unknown[] = []
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (new URL(String(url)).pathname === '/replay') {
+      bodies.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ ok: true, replayed: true }), { status: 200 })
+    }
+    return new Response(null, { status: 200 })
+  }) as typeof fetch
+  try {
+    const worker = await mountWorker(main)
+    await worker.emit('workspace.changed', { context: { workspaceId: 'workspace-1', branch: 'main', displayName: 'Demo', terminals: [] } })
+    await worker.command('talkback.replay')
+    assert.deepEqual((bodies[0] as { context?: { workspaceId?: string } }).context?.workspaceId, 'workspace-1')
+    await worker.deactivate()
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

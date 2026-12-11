@@ -114,7 +114,8 @@ export default function activate(orca: OrcaWorkerApi) {
       const response = await fetch(`${DAEMON_URL}/replay`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{}',
+        // Includes what is on screen, so a daemon that just restarted still knows where to look.
+        body: JSON.stringify({ context: (lastFocusPayload as { context?: unknown } | undefined)?.context ?? null }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       if (response.status === 404) return 'Replay needs orca-talkback 0.1.4 or newer: run uv tool upgrade orca-talkback.'
