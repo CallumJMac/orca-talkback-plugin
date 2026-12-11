@@ -4,6 +4,7 @@ const DAEMON_URL = 'http://127.0.0.1:47823'
 const FAILURE_LOG_INTERVAL_MS = 60_000
 const REQUEST_TIMEOUT_MS = 3000
 const STATUS_BAR_ID = 'talkback'
+const REPLAY_BUTTON_ID = 'talkback-replay'
 // A pane moving from one of these into "working" means you just sent it a prompt.
 const PROMPTED_FROM_STATES = new Set(['done', 'waiting'])
 
@@ -29,6 +30,14 @@ export default function activate(orca: OrcaWorkerApi) {
     offEverywhere = (await orca.storage.get('off')) === true
     void sendMutes()
     await refreshStatusBar()
+    // Set the replay button too: Orca can leave a status bar item added by a plugin update hidden until it is set.
+    try {
+      await orca.host.call('statusBar.update', {
+        id: REPLAY_BUTTON_ID, text: '🗣️', tooltip: 'Replay the last reply from the chat on screen.', visible: true,
+      })
+    } catch (error) {
+      orca.log(`replay button update failed: ${String(error)}`)
+    }
   }
 
   function logFailure(message: string): void {

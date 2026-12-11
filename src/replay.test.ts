@@ -82,3 +82,18 @@ test('replay tells the daemon which workspace is on screen', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('the worker shows the replay button when it starts', async () => {
+  answerReplay(200, { ok: true, replayed: false })
+  try {
+    const worker = await mountWorker(main)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const updates = worker.host.callsOf('statusBar.update') as { id?: string; text?: string; visible?: boolean }[]
+    const replayUpdate = updates.find((update) => update.id === 'talkback-replay')
+    assert.equal(replayUpdate?.text, '🗣️')
+    assert.notEqual(replayUpdate?.visible, false)
+    await worker.deactivate()
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
