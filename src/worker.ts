@@ -7,9 +7,18 @@ const STATUS_BAR_ID = 'talkback'
 const REPLAY_BUTTON_ID = 'talkback-replay'
 // A pane moving from one of these into "working" means you just sent it a prompt.
 const PROMPTED_FROM_STATES = new Set(['done', 'waiting'])
+// Office mode lives in Orca's Settings, which sends no change event, so it is re-read this often.
+const SETTINGS_POLL_MS = 2000
+const OFFICE_MODE_SETTING = 'officeMode'
 
 type Target = { ids: string[]; name: string }
 type StatusPayload = { workspaceId: string | null; workspaceListId?: string; paneKey: string; state: string; title?: string }
+
+let settingsTimer: ReturnType<typeof setInterval> | undefined
+
+export function deactivate(): void {
+  clearInterval(settingsTimer)
+}
 
 export default function activate(orca: OrcaWorkerApi) {
   let lastFailureLoggedAt = -Infinity
@@ -20,16 +29,60 @@ export default function activate(orca: OrcaWorkerApi) {
   // or the chat you just prompted, matching how the daemon decides what is on screen.
   let target: Target | null = null
   const paneStates = new Map<string, string>()
+  // Normally everything speaks except `muted` sessions; in office mode nothing speaks except `allowed` ones.
   let muted = new Set<string>()
-  let offEverywhere = false
+  let allowed = new Set<string>()
+  let officeMode = false
   const settingsLoaded = loadSettings()
 
-  async function loadSettings(): Promise<void> {
-    const storedMuted = await orca.storage.get('muted')
-    muted = new Set(Array.isArray(storedMuted) ? storedMuted.filter((id): id is string => typeof id === 'string') : [])
-    offEverywhere = (await orca.storage.get('off')) === true
+  function storedIds(value: unknown): Set<string> {
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+  }
+
+  async function readOfficeMode(): Promise<boolean> {
+    try {
+      const { settings } = (await orca.host.call('settings.get', {})) as { settings: Record<string, unknown> }
+      return settings[OFFICE_MODE_SETTING] === true
+    } catch (error) {
+      orca.log(`reading the office mode setting failed: ${String(error)}`)
+      return officeMode
+    }
+  }
+
+  async function applyOfficeMode(next: boolean): Promise<void> {
+    if (next === officeMode) return
+    officeMode = next
+    if (officeMode) {
+      void enqueue('/stop', {})
+    } else {
+      // Leaving the office: the sessions turned on there are forgotten, so office mode always starts silent.
+      allowed.clear()
+      await orca.storage.set('allowed', [])
+    }
     void sendMutes()
     await refreshStatusBar()
+  }
+
+  async function syncOfficeMode(): Promise<void> {
+    await applyOfficeMode(await readOfficeMode())
+  }
+
+  async function loadSettings(): Promise<void> {
+    muted = storedIds(await orca.storage.get('muted'))
+    allowed = storedIds(await orca.storage.get('allowed'))
+    officeMode = await readOfficeMode()
+    if ((await orca.storage.get('off')) === true) {
+      // Versions before 0.5.0 kept "off everywhere" in storage; it is now the office mode setting.
+      officeMode = true
+      await orca.host.call('settings.set', { key: OFFICE_MODE_SETTING, value: true })
+      await orca.storage.set('off', false)
+    }
+    void sendMutes()
+    await refreshStatusBar()
+    clearInterval(settingsTimer)
+    settingsTimer = setInterval(() => void syncOfficeMode(), SETTINGS_POLL_MS)
+    // The poll must never keep the worker's process alive on its own.
+    ;(settingsTimer as { unref?: () => void }).unref?.()
     // Set the replay button too: Orca can leave a status bar item added by a plugin update hidden until it is set.
     try {
       await orca.host.call('statusBar.update', {
@@ -75,21 +128,34 @@ export default function activate(orca: OrcaWorkerApi) {
 
   function sendMutes(): Promise<boolean> {
     // The daemon tells the Claude Code hook whether each session should write a hidden spoken line.
-    return enqueue('/mutes', { muted: [...muted], off: offEverywhere })
+    return enqueue('/mutes', { muted: [...muted], off: officeMode, allowed: [...allowed] })
   }
 
   function isMuted(ids: Array<string | null | undefined>): boolean {
     return ids.some((id) => typeof id === 'string' && muted.has(id))
   }
 
+  function isAllowed(ids: Array<string | null | undefined>): boolean {
+    return ids.some((id) => typeof id === 'string' && allowed.has(id))
+  }
+
+  function speaks(ids: Array<string | null | undefined>): boolean {
+    return officeMode ? isAllowed(ids) : !isMuted(ids)
+  }
+
   async function refreshStatusBar(): Promise<void> {
     let text = '🔊 Talkback'
     let tone: 'neutral' | 'success' = 'success'
     let tooltip = target ? `Speaking replies from ${target.name}. Click to mute it.` : 'Speaking replies. Click to mute the workspace on screen.'
-    if (offEverywhere) {
-      text = '🔇 Talkback off'
+    if (officeMode && target && isAllowed(target.ids)) {
+      text = '🔊 Talkback'
+      tooltip = `Office mode: speaking only ${target.name} and other sessions you turned on. Click to silence it.`
+    } else if (officeMode) {
+      text = '🔇 Talkback office'
       tone = 'neutral'
-      tooltip = 'Talkback is off everywhere. Run "Talkback: Toggle everywhere" to turn it on.'
+      tooltip = target
+        ? `Office mode: every session is silent. Click to turn Talkback on for ${target.name}.`
+        : 'Office mode: every session is silent. Open a session and click to turn it on there.'
     } else if (target && isMuted(target.ids)) {
       text = '🔇 Talkback'
       tone = 'neutral'
@@ -104,7 +170,21 @@ export default function activate(orca: OrcaWorkerApi) {
 
   orca.commands.register('talkback.toggleHere', async () => {
     await settingsLoaded
+    await syncOfficeMode()
     if (!target) return 'Open a workspace or send a chat a prompt first.'
+    if (officeMode) {
+      const nowOn = !isAllowed(target.ids)
+      if (nowOn) {
+        allowed.add(target.ids[0])
+      } else {
+        for (const id of target.ids) allowed.delete(id)
+        void enqueue('/stop', {})
+      }
+      await orca.storage.set('allowed', [...allowed])
+      void sendMutes()
+      await refreshStatusBar()
+      return nowOn ? `Office mode: Talkback is on for ${target.name} only.` : `Office mode: ${target.name} is silent again.`
+    }
     const nowMuted = !isMuted(target.ids)
     if (nowMuted) {
       muted.add(target.ids[0])
@@ -139,12 +219,13 @@ export default function activate(orca: OrcaWorkerApi) {
 
   orca.commands.register('talkback.toggleEverywhere', async () => {
     await settingsLoaded
-    offEverywhere = !offEverywhere
-    if (offEverywhere) void enqueue('/stop', {})
-    await orca.storage.set('off', offEverywhere)
-    void sendMutes()
-    await refreshStatusBar()
-    return offEverywhere ? 'Talkback is off everywhere.' : 'Talkback is on.'
+    await syncOfficeMode()
+    const next = !officeMode
+    await orca.host.call('settings.set', { key: OFFICE_MODE_SETTING, value: next })
+    await applyOfficeMode(next)
+    return next
+      ? 'Office mode: every session is silent. Click 🔇 Talkback to turn one on.'
+      : 'Talkback is on everywhere.'
   })
 
   orca.events.on('workspace.changed', async (payload) => {
@@ -153,12 +234,12 @@ export default function activate(orca: OrcaWorkerApi) {
     const context = payload.context
     target = context?.workspaceId ? { ids: [context.workspaceId], name: context.displayName || 'this workspace' } : null
     await refreshStatusBar()
-    if (offEverywhere) return
     await enqueue('/focus', payload)
   })
 
   orca.events.on('agent.status.changed', async (payload) => {
     await settingsLoaded
+    await syncOfficeMode()
     const event = payload as StatusPayload
     const previousState = paneStates.get(event.paneKey)
     paneStates.set(event.paneKey, event.state)
@@ -169,7 +250,7 @@ export default function activate(orca: OrcaWorkerApi) {
     }
     // Re-sending unchanged settings and focus is a no-op on the daemon, and it survives daemon restarts.
     void sendMutes()
-    if (offEverywhere || isMuted([event.workspaceId, event.workspaceListId])) return
+    if (!speaks([event.workspaceId, event.workspaceListId])) return
     if (lastFocusPayload !== undefined) {
       void enqueue('/focus', lastFocusPayload)
     }

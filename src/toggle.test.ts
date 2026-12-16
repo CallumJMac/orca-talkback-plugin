@@ -93,21 +93,22 @@ test('a muted chat is recognised by either of its workspace ids', async () => {
   }
 })
 
-test('turning Talkback off everywhere stops playback and forwards nothing', async () => {
+test('turning office mode on stops playback and forwards no replies', async () => {
   const paths = captureRequests()
   try {
     const worker = await mountWorker(main)
     await worker.emit('workspace.changed', focusOn('workspace-1', 'Demo'))
     await worker.command('talkback.toggleEverywhere')
-    assert.equal(worker.host.data().storage.off, true)
+    assert.equal(worker.host.data().settings.officeMode, true)
     assert.ok(paths.includes('/stop'))
     paths.length = 0
     await worker.emit('workspace.changed', focusOn('workspace-2', 'Other'))
     await worker.emit('agent.status.changed', status('workspace-2', 'pane-2', 'done'))
-    assert.deepEqual(paths.filter((path) => path !== '/mutes'), [])
-    assert.match(lastStatusBar(worker)?.text ?? '', /off/)
+    // Focus still reaches the daemon so it knows what is on screen; replies do not.
+    assert.deepEqual(paths.filter((path) => path !== '/mutes' && path !== '/focus'), [])
+    assert.match(lastStatusBar(worker)?.text ?? '', /office/)
     await worker.command('talkback.toggleEverywhere')
-    assert.equal(worker.host.data().storage.off, false)
+    assert.equal(worker.host.data().settings.officeMode, false)
     await worker.deactivate()
   } finally {
     globalThis.fetch = originalFetch
@@ -145,10 +146,10 @@ test('mute settings are sent to the daemon so agents know to write for speaking 
     await worker.emit('workspace.changed', focusOn('workspace-1', 'Demo'))
     await worker.command('talkback.toggleHere')
     const mutes = requests.filter((request) => request.path === '/mutes')
-    assert.deepEqual(mutes[mutes.length - 1]?.body, { muted: ['workspace-1'], off: false })
+    assert.deepEqual(mutes[mutes.length - 1]?.body, { muted: ['workspace-1'], off: false, allowed: [] })
     await worker.command('talkback.toggleEverywhere')
     const latest = requests.filter((request) => request.path === '/mutes')
-    assert.deepEqual(latest[latest.length - 1]?.body, { muted: ['workspace-1'], off: true })
+    assert.deepEqual(latest[latest.length - 1]?.body, { muted: ['workspace-1'], off: true, allowed: [] })
     await worker.deactivate()
   } finally {
     globalThis.fetch = originalFetch
@@ -161,9 +162,10 @@ test('mute settings reach a restarted daemon with the next event, even while off
     const worker = await mountWorker(main, { host: mockHost({ storage: { off: true } }) })
     requests.length = 0
     await worker.emit('agent.status.changed', status('workspace-1', 'pane-1', 'done'))
-    assert.ok(!requests.some((request) => request.path === '/focus' || request.path === '/status'))
+    assert.ok(!requests.some((request) => request.path === '/status'))
     assert.ok(requests.some((request) => request.path === '/mutes'))
-    assert.ok(requests.every((request) => JSON.stringify(request.body) === JSON.stringify({ muted: [], off: true })))
+    assert.ok(requests.filter((request) => request.path === '/mutes')
+      .every((request) => JSON.stringify(request.body) === JSON.stringify({ muted: [], off: true, allowed: [] })))
     await worker.deactivate()
   } finally {
     globalThis.fetch = originalFetch

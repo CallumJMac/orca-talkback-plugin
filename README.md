@@ -26,8 +26,9 @@ It is also submitted to Orca's community catalog; once listed, you can install *
 
 ## Turn it on and off per session
 
-- **Status bar:** the **🔊 Talkback** item shows whether the workspace on screen speaks. Click it to mute or unmute that workspace; it turns to **🔇 Talkback** when muted.
-- **Command palette:** **Talkback: Toggle for this workspace** does the same, and **Talkback: Toggle everywhere** mutes every workspace at once (the status bar then reads **🔇 Talkback off**). Bind either to a shortcut in Orca's keyboard settings.
+- **Status bar:** the **🔊 Talkback** item shows whether the session on screen speaks. Click it to mute or unmute that session; it turns to **🔇 Talkback** when muted.
+- **Office mode:** in Orca's **Settings → Plugins → Talkback**, switch on **Office mode** to keep every session silent, for example at work. The status bar then reads **🔇 Talkback office**, and clicking it turns Talkback on for just the session on screen. Switch office mode off to turn every session back on; the sessions you turned on in the office are forgotten, so the next office day starts silent.
+- **Command palette:** **Talkback: Toggle for this session** does what the status bar click does, and **Talkback: Toggle office mode (all sessions off)** switches office mode. Bind either to a shortcut in Orca's keyboard settings.
 
 The same switch picks how Claude Code writes, if you install orca-talkback's [voice-mode hook](https://github.com/CallumJMac/orca-talkback#speaking-or-reading): with Talkback on, the agent adds a hidden spoken line to each reply, which is played at once; muted, it writes for reading as usual.
 

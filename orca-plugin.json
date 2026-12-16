@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "talkback",
   "name": "Talkback",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Hear your coding agents talk back. Forwards workspace focus and agent status to the local orca-talkback daemon, which speaks a short summary of each finished reply.",
   "license": "Apache-2.0",
   "repository": "https://github.com/CallumJMac/orca-talkback-plugin",
@@ -43,6 +43,9 @@
     },
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
     }
   ],
   "contributes": {
@@ -57,11 +60,11 @@
     "commands": [
       {
         "id": "talkback.toggleHere",
-        "title": "Talkback: Toggle for this workspace"
+        "title": "Talkback: Toggle for this session"
       },
       {
         "id": "talkback.toggleEverywhere",
-        "title": "Talkback: Toggle everywhere"
+        "title": "Talkback: Toggle office mode (all sessions off)"
       },
       {
         "id": "talkback.replay",
@@ -73,7 +76,7 @@
         "id": "talkback",
         "text": "🔊 Talkback",
         "tone": "success",
-        "tooltip": "Click to mute the workspace on screen.",
+        "tooltip": "Click to mute the session on screen, or in office mode to turn it on.",
         "command": "talkback.toggleHere"
       },
       {
@@ -81,6 +84,15 @@
         "text": "🗣️",
         "tooltip": "Replay the last reply from the chat on screen.",
         "command": "talkback.replay"
+      }
+    ],
+    "settings": [
+      {
+        "key": "officeMode",
+        "title": "Office mode",
+        "description": "Keep every session silent. Turn Talkback on for one session with the 🔇 Talkback button in the status bar, or for all of them by switching this off.",
+        "type": "boolean",
+        "default": false
       }
     ]
   }
